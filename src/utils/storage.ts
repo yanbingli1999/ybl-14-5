@@ -11,8 +11,9 @@ import {
   StationOrder,
   Position,
   DispatchResult,
+  SplitterState,
 } from '@/types';
-import { STATIONS, INITIAL_TRAIN, GAME_CONFIG } from '@/data/config';
+import { STATIONS, INITIAL_TRAIN, GAME_CONFIG, createInitialSplitter } from '@/data/config';
 import { createInitialBoard } from '@/engine/matchEngine';
 import { generateOrder } from '@/engine/contractSystem';
 
@@ -26,6 +27,7 @@ const STORAGE_KEYS = {
 export interface PersistedGameState {
   board: (Candy | null)[][];
   train: Train;
+  splitter: SplitterState;
   currentOrder: StationOrder | null;
   currentStationId: string;
   score: number;
@@ -53,6 +55,9 @@ export function loadGameState(profile: PlayerProfile): PersistedGameState | null
       const parsed = JSON.parse(data) as PersistedGameState;
       const now = Date.now();
       if (now - parsed.timestamp < 24 * 60 * 60 * 1000) {
+        if (!parsed.splitter) {
+          parsed.splitter = createInitialSplitter();
+        }
         return parsed;
       }
     }
@@ -64,6 +69,7 @@ export function loadGameState(profile: PlayerProfile): PersistedGameState | null
   return {
     board: createInitialBoard(),
     train: JSON.parse(JSON.stringify(INITIAL_TRAIN)),
+    splitter: createInitialSplitter(),
     currentOrder: generateOrder(stationId, profile.reputation),
     currentStationId: stationId,
     score: 0,

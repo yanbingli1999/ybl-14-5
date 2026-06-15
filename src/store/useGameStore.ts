@@ -8,6 +8,9 @@ import {
   DispatchResult,
   PlayerProfile,
   AllStats,
+  SplitterState,
+  CandyType,
+  OverflowStrategy,
 } from '@/types';
 import {
   createInitialBoard,
@@ -29,6 +32,14 @@ import { loadCandiesToTrain, clearTrain } from '@/engine/loadingSystem';
 import { calculateDispatchResult } from '@/engine/dispatchSystem';
 import { generateOrder } from '@/engine/contractSystem';
 import {
+  processCandiesThroughSplitter,
+  toggleCandyTypeOnBelt,
+  setOverflowStrategy,
+  setPriorityCarriage,
+  clearJam,
+  flushAllBuffersToTrain,
+} from '@/engine/splitterSystem';
+import {
   loadProfile,
   saveProfile,
   loadStats,
@@ -38,7 +49,7 @@ import {
   clearGameState,
   recordDispatchStats,
 } from '@/utils/storage';
-import { INITIAL_TRAIN, GAME_CONFIG, STATIONS } from '@/data/config';
+import { INITIAL_TRAIN, GAME_CONFIG, STATIONS, createInitialSplitter, resetSplitter } from '@/data/config';
 
 interface GameStore {
   board: (Candy | null)[][];
@@ -48,6 +59,7 @@ interface GameStore {
   combo: number;
   maxCombo: number;
   train: Train;
+  splitter: SplitterState;
   currentOrder: StationOrder | null;
   currentStationId: string;
   isAnimating: boolean;
@@ -67,6 +79,12 @@ interface GameStore {
   closeResult: () => void;
   changeStation: (stationId: string) => void;
   persist: () => void;
+
+  toggleBeltCandyType: (beltId: string, candyType: CandyType) => void;
+  setBeltOverflowStrategy: (beltId: string, strategy: OverflowStrategy) => void;
+  setBeltPriorityCarriage: (beltId: string, carriageId: string | null) => void;
+  clearBeltJam: (beltId?: string) => void;
+  flushBuffers: () => void;
 }
 
 const useGameStore = create<GameStore>((set, get) => {
@@ -82,6 +100,7 @@ const useGameStore = create<GameStore>((set, get) => {
     combo: persisted?.combo ?? 0,
     maxCombo: persisted?.maxCombo ?? 0,
     train: persisted?.train || JSON.parse(JSON.stringify(INITIAL_TRAIN)),
+    splitter: persisted?.splitter || createInitialSplitter(),
     currentOrder: persisted?.currentOrder,
     currentStationId: persisted?.currentStationId || initialProfile.unlockedStations[0] || 'candy-town',
     isAnimating: false,
@@ -96,6 +115,7 @@ const useGameStore = create<GameStore>((set, get) => {
       saveGameState({
         board: s.board,
         train: s.train,
+        splitter: s.splitter,
         currentOrder: s.currentOrder,
         currentStationId: s.currentStationId,
         score: s.score,
@@ -240,13 +260,21 @@ const useGameStore = create<GameStore>((set, get) => {
         }
 
         const candyCounts = countClearedCandies(allMatches);
-        const { train: newTrain } = loadCandiesToTrain(get().train, candyCounts);
+        const { result: splitterResult, train: newTrain } = processCandiesThroughSplitter(
+          get().splitter,
+          get().train,
+          candyCounts
+        );
+
+        const penaltyRate = splitterResult.splitter.scorePenaltyRate;
+        const penalizedScore = Math.floor(totalScore * (1 - penaltyRate));
 
         const newMaxCombo = Math.max(get().maxCombo, totalCombo);
 
         set(state => ({
           train: newTrain,
-          score: state.score + totalScore,
+          splitter: splitterResult.splitter,
+          score: state.score + penalizedScore,
           combo: totalCombo,
           maxCombo: newMaxCombo,
           isAnimating: false,
@@ -310,11 +338,16 @@ const useGameStore = create<GameStore>((set, get) => {
     },
 
     nextOrder: () => {
-      const { currentStationId, profile } = get();
+      const { currentStationId, profile, splitter } = get();
       const newOrder = generateOrder(currentStationId, profile.reputation);
+      const { splitter: flushedSplitter, train: flushedTrain } = flushAllBuffersToTrain(
+        splitter,
+        get().train
+      );
 
       set(state => ({
-        train: clearTrain(state.train),
+        train: clearTrain(flushedTrain),
+        splitter: resetSplitter(flushedSplitter),
         currentOrder: newOrder,
         gamePhase: 'playing',
         dispatchResult: null,
@@ -341,6 +374,7 @@ const useGameStore = create<GameStore>((set, get) => {
         combo: 0,
         maxCombo: 0,
         train: JSON.parse(JSON.stringify(INITIAL_TRAIN)),
+        splitter: createInitialSplitter(),
         currentOrder: order,
         currentStationId: stationId,
         isAnimating: false,
@@ -378,8 +412,45 @@ const useGameStore = create<GameStore>((set, get) => {
         currentStationId: stationId,
         currentOrder: newOrder,
         train: clearTrain(state.train),
+        splitter: resetSplitter(state.splitter),
       }));
 
+      get().persist();
+    },
+
+    toggleBeltCandyType: (beltId: string, candyType: CandyType) => {
+      const { splitter, isAnimating, gamePhase } = get();
+      if (isAnimating || gamePhase !== 'playing') return;
+      set({ splitter: toggleCandyTypeOnBelt(splitter, beltId, candyType) });
+      get().persist();
+    },
+
+    setBeltOverflowStrategy: (beltId: string, strategy: OverflowStrategy) => {
+      const { splitter, isAnimating, gamePhase } = get();
+      if (isAnimating || gamePhase !== 'playing') return;
+      set({ splitter: setOverflowStrategy(splitter, beltId, strategy) });
+      get().persist();
+    },
+
+    setBeltPriorityCarriage: (beltId: string, carriageId: string | null) => {
+      const { splitter, isAnimating, gamePhase } = get();
+      if (isAnimating || gamePhase !== 'playing') return;
+      set({ splitter: setPriorityCarriage(splitter, beltId, carriageId) });
+      get().persist();
+    },
+
+    clearBeltJam: (beltId?: string) => {
+      const { splitter, isAnimating, gamePhase } = get();
+      if (isAnimating || gamePhase !== 'playing') return;
+      set({ splitter: clearJam(splitter, beltId) });
+      get().persist();
+    },
+
+    flushBuffers: () => {
+      const { splitter, train, isAnimating, gamePhase } = get();
+      if (isAnimating || gamePhase !== 'playing') return;
+      const { splitter: flushedSplitter, train: flushedTrain } = flushAllBuffersToTrain(splitter, train);
+      set({ splitter: flushedSplitter, train: flushedTrain });
       get().persist();
     },
   };

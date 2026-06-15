@@ -1,4 +1,4 @@
-import { CandyType, Station, Train, BOARD_SIZE } from '@/types';
+import { CandyType, Station, Train, BOARD_SIZE, SplitterState, ConveyorBeltState, ConveyorBeltConfig, OverflowStrategy } from '@/types';
 
 export const CANDY_CONFIG: Record<CandyType, { name: string; color: string; points: number; emoji: string }> = {
   strawberry: { name: '草莓糖', color: '#FF6B9D', points: 10, emoji: '🍓' },
@@ -58,6 +58,104 @@ export const INITIAL_TRAIN: Train = {
     { id: 'car-4', candyType: 'blueberry', capacity: 20, currentLoad: 0 },
     { id: 'car-5', candyType: 'grape', capacity: 20, currentLoad: 0 },
   ],
+};
+
+function createEmptyBuffer(): Record<CandyType, number> {
+  return {
+    strawberry: 0,
+    lemon: 0,
+    mint: 0,
+    blueberry: 0,
+    grape: 0,
+    rainbow: 0,
+    bomb: 0,
+  };
+}
+
+const BELT_BUFFER_CAPACITY = 15;
+
+const DEFAULT_BELT_CONFIGS: ConveyorBeltConfig[] = [
+  {
+    id: 'belt-1',
+    name: '传送带A',
+    acceptedCandyTypes: ['strawberry', 'lemon'],
+    priorityCarriageId: null,
+    overflowStrategy: 'redistribute' as OverflowStrategy,
+  },
+  {
+    id: 'belt-2',
+    name: '传送带B',
+    acceptedCandyTypes: ['mint', 'blueberry'],
+    priorityCarriageId: null,
+    overflowStrategy: 'redistribute' as OverflowStrategy,
+  },
+  {
+    id: 'belt-3',
+    name: '传送带C',
+    acceptedCandyTypes: ['grape'],
+    priorityCarriageId: null,
+    overflowStrategy: 'hold' as OverflowStrategy,
+  },
+];
+
+function createBeltState(config: ConveyorBeltConfig): ConveyorBeltState {
+  return {
+    config: { ...config, acceptedCandyTypes: [...config.acceptedCandyTypes] },
+    buffer: createEmptyBuffer(),
+    bufferCapacity: BELT_BUFFER_CAPACITY,
+    currentBufferTotal: 0,
+    isJammed: false,
+    jammedReason: null,
+  };
+}
+
+export function createInitialSplitter(): SplitterState {
+  return {
+    belts: DEFAULT_BELT_CONFIGS.map(createBeltState),
+    isGlobalJam: false,
+    jammedBelts: [],
+    crushedCandies: createEmptyBuffer(),
+    totalCrushed: 0,
+    scorePenaltyRate: 0,
+  };
+}
+
+export function resetSplitter(splitter: SplitterState): SplitterState {
+  return {
+    ...splitter,
+    belts: splitter.belts.map(b => ({
+      ...b,
+      buffer: createEmptyBuffer(),
+      currentBufferTotal: 0,
+      isJammed: false,
+      jammedReason: null,
+    })),
+    isGlobalJam: false,
+    jammedBelts: [],
+    crushedCandies: createEmptyBuffer(),
+    totalCrushed: 0,
+    scorePenaltyRate: 0,
+  };
+}
+
+export const SPLITTER_CONFIG = {
+  BELT_BUFFER_CAPACITY,
+  BELT_COUNT: 3,
+  JAM_PENALTY_RATE: 0.3,
+  CRUSH_ON_JAM_RATE: 0.5,
+  HOLD_MAX_RETRIES: 3,
+};
+
+export const OVERFLOW_STRATEGY_LABELS: Record<OverflowStrategy, string> = {
+  discard: '丢弃',
+  redistribute: '转其他带',
+  hold: '暂存等待',
+};
+
+export const OVERFLOW_STRATEGY_DESCRIPTIONS: Record<OverflowStrategy, string> = {
+  discard: '超出容量的糖果直接丢弃',
+  redistribute: '尝试转移到其他可接收的传送带',
+  hold: '继续暂存，超出则堵塞',
 };
 
 export const GAME_CONFIG = {

@@ -87,11 +87,50 @@ export interface GameState {
   combo: number;
   maxCombo: number;
   train: Train;
+  splitter: SplitterState;
   currentOrder: StationOrder | null;
   currentStationId: string;
   isAnimating: boolean;
   gamePhase: 'playing' | 'dispatching' | 'result' | 'gameover';
   dispatchResult: DispatchResult | null;
+}
+
+export type OverflowStrategy = 'discard' | 'redistribute' | 'hold';
+
+export type ConflictType = 'none' | 'duplicate_priority' | 'uncovered_type' | null;
+
+export interface ConveyorBeltConfig {
+  id: string;
+  name: string;
+  acceptedCandyTypes: CandyType[];
+  priorityCarriageId: string | null;
+  overflowStrategy: OverflowStrategy;
+}
+
+export interface ConveyorBeltState {
+  config: ConveyorBeltConfig;
+  buffer: Record<CandyType, number>;
+  bufferCapacity: number;
+  currentBufferTotal: number;
+  isJammed: boolean;
+  jammedReason: string | null;
+}
+
+export interface SplitterState {
+  belts: ConveyorBeltState[];
+  isGlobalJam: boolean;
+  jammedBelts: string[];
+  crushedCandies: Record<CandyType, number>;
+  totalCrushed: number;
+  scorePenaltyRate: number;
+}
+
+export interface SplitterProcessResult {
+  splitter: SplitterState;
+  candyLoadedToTrain: Record<CandyType, number>;
+  overflow: Record<CandyType, number>;
+  crushed: Record<CandyType, number>;
+  totalLoaded: number;
 }
 
 export interface DispatchResult {

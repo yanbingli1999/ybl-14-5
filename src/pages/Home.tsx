@@ -5,9 +5,10 @@ import StationOrderPanel from '@/components/Station/StationOrderPanel';
 import StatsPanel from '@/components/StatsPanel/StatsPanel';
 import DispatchResultModal from '@/components/DispatchResultModal/DispatchResultModal';
 import GameOverModal from '@/components/GameOverModal/GameOverModal';
+import SplitterPanel from '@/components/SplitterPanel/SplitterPanel';
 import { getStationProgress } from '@/engine/contractSystem';
 import useGameStore from '@/store/useGameStore';
-import { Train, Candy } from 'lucide-react';
+import { Train, Candy, ArrowDown } from 'lucide-react';
 
 export default function Home() {
   const { profile } = useGameStore();
@@ -47,7 +48,7 @@ export default function Home() {
         <StatusBar />
 
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 flex justify-center">
+          <div className="lg:col-span-2 space-y-6">
             <div>
               <div className="mb-3 flex items-center gap-2 text-gray-600">
                 <Candy className="w-5 h-5" />
@@ -56,6 +57,15 @@ export default function Home() {
               </div>
               <GameBoard />
             </div>
+
+            <div className="flex justify-center">
+              <div className="flex flex-col items-center gap-1 text-gray-400">
+                <ArrowDown className="w-6 h-6 animate-bounce" />
+                <span className="text-xs font-medium">消除的糖果经分流道处理</span>
+              </div>
+            </div>
+
+            <SplitterPanel />
           </div>
 
           <div className="space-y-6">
@@ -81,9 +91,10 @@ export default function Home() {
           <h3 className="font-bold text-gray-700 mb-2">🎮 游戏说明</h3>
           <ul className="text-sm text-gray-600 space-y-1">
             <li>• 点击两个相邻的糖果进行交换，三个或更多相同糖果连成一线即可消除</li>
-            <li>• 消除的糖果会自动装入对应的列车车厢</li>
-            <li>• 观察车站订单需求，决定何时发车</li>
-            <li>• 匹配度高获得奖励，错装会被扣除罚金</li>
+            <li>• 消除的糖果首先进入分流道的三条传送带（可配置接收类型、优先车厢、溢出策略）</li>
+            <li>• 传送带暂存糖果并装载到列车，暂存满时根据溢出策略丢弃、转移或堵塞</li>
+            <li>• <b className="text-red-600">规则冲突或堵塞时</b>：糖果会被压坏（50%），得分降低30%！</li>
+            <li>• 观察车站订单需求，决定何时发车；匹配度高获得奖励，错装会被扣除罚金</li>
             <li>• 完成订单获得信誉，解锁更多车站</li>
             <li>• 4连消生成炸弹糖（范围消除），5连消生成彩虹糖（消除同色）</li>
           </ul>
