@@ -292,11 +292,13 @@ const useGameStore = create<GameStore>((set, get) => {
     },
 
     dispatchTrain: () => {
-      const { train, currentOrder, profile, gamePhase, moves, maxCombo } = get();
+      const { train, currentOrder, profile, gamePhase, moves, maxCombo, splitter } = get();
 
       if (gamePhase !== 'playing' || !currentOrder) return;
 
-      const result = calculateDispatchResult(train, currentOrder);
+      const { splitter: flushedSplitter, train: flushedTrain } = flushAllBuffersToTrain(splitter, train);
+
+      const result = calculateDispatchResult(flushedTrain, currentOrder);
 
       let newCoins = profile.coins + result.reward - result.penalty;
       newCoins = Math.max(0, newCoins);
@@ -332,6 +334,8 @@ const useGameStore = create<GameStore>((set, get) => {
         dispatchResult: result,
         profile: newProfile,
         stats: loadStats(),
+        train: flushedTrain,
+        splitter: flushedSplitter,
       });
 
       clearGameState();
@@ -450,7 +454,11 @@ const useGameStore = create<GameStore>((set, get) => {
       const { splitter, train, isAnimating, gamePhase } = get();
       if (isAnimating || gamePhase !== 'playing') return;
       const { splitter: flushedSplitter, train: flushedTrain } = flushAllBuffersToTrain(splitter, train);
-      set({ splitter: flushedSplitter, train: flushedTrain });
+      const clearedSplitter: SplitterState = {
+        ...flushedSplitter,
+        scorePenaltyRate: 0,
+      };
+      set({ splitter: clearedSplitter, train: flushedTrain });
       get().persist();
     },
   };

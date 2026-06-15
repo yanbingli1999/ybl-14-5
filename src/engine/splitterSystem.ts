@@ -182,25 +182,38 @@ function processCandyToBelts(
   const newSplitter = cloneSplitter(splitter);
   const overflow = createEmptyCandyCount();
   const crushed = createEmptyCandyCount();
+  const hasAnyJam = newSplitter.belts.some(b => b.isJammed);
 
-  if (newSplitter.isGlobalJam) {
+  if (hasAnyJam) {
     const crushRate = SPLITTER_CONFIG.CRUSH_ON_JAM_RATE;
     for (const type of Object.keys(candyCounts) as CandyType[]) {
       const total = candyCounts[type];
       if (total <= 0) continue;
+
       const crushedCount = Math.ceil(total * crushRate);
       const remaining = total - crushedCount;
       crushed[type] += crushedCount;
       newSplitter.crushedCandies[type] += crushedCount;
       newSplitter.totalCrushed += crushedCount;
 
-      for (const belt of newSplitter.belts) {
-        if (belt.config.acceptedCandyTypes.includes(type)) {
-          const leftover = addToBeltBuffer(belt, type, remaining);
-          overflow[type] += leftover;
-          break;
+      const compatibleBelts = newSplitter.belts.filter(
+        b => b.config.acceptedCandyTypes.includes(type) && !b.isJammed
+      );
+      let leftover = remaining;
+      for (const belt of compatibleBelts) {
+        if (leftover <= 0) break;
+        leftover = addToBeltBuffer(belt, type, leftover);
+      }
+      if (leftover > 0) {
+        const jammedBelts = newSplitter.belts.filter(
+          b => b.config.acceptedCandyTypes.includes(type) && b.isJammed
+        );
+        for (const belt of jammedBelts) {
+          if (leftover <= 0) break;
+          leftover = addToBeltBuffer(belt, type, leftover);
         }
       }
+      overflow[type] += leftover;
     }
     newSplitter.scorePenaltyRate = Math.max(newSplitter.scorePenaltyRate, SPLITTER_CONFIG.JAM_PENALTY_RATE);
     return { splitter: newSplitter, overflow, crushed };
@@ -229,9 +242,12 @@ function processCandyToBelts(
           belt.jammedReason = `${type} 糖果超出暂存容量，传送带已堵塞`;
           const leftover = addToBeltBuffer(belt, type, remaining);
           const crushCount = Math.ceil(leftover * SPLITTER_CONFIG.CRUSH_ON_JAM_RATE);
-          crushed[type] += crushCount;
-          newSplitter.crushedCandies[type] += crushCount;
-          newSplitter.totalCrushed += crushCount;
+          if (crushCount > 0) {
+            crushed[type] += crushCount;
+            newSplitter.crushedCandies[type] += crushCount;
+            newSplitter.totalCrushed += crushCount;
+            newSplitter.scorePenaltyRate = Math.max(newSplitter.scorePenaltyRate, SPLITTER_CONFIG.JAM_PENALTY_RATE);
+          }
           overflow[type] += leftover - crushCount;
           remaining = 0;
         } else if (belt.config.overflowStrategy === 'discard') {
@@ -326,10 +342,10 @@ export function clearJam(splitter: SplitterState, beltId?: string): SplitterStat
     belt.jammedReason = null;
   }
 
-  newSplitter.jammedBelts = newSplitter.belts.filter(b => b.isJammed).map(b => b.config.id);
-  newSplitter.isGlobalJam = newSplitter.jammedBelts.length === newSplitter.belts.length;
+  newSplitter.jammedBelts = [];
+  newSplitter.isGlobalJam = false;
 
-  return newSplitter;
+  return detectConflicts(newSplitter);
 }
 
 export function flushAllBuffersToTrain(
@@ -376,9 +392,6 @@ export function processCandiesThroughSplitter(
   const { splitter: splitterAfterBuffer, overflow: bufferOverflow, crushed } =
     processCandyToBelts(splitter, candyCounts);
 
-  const { splitter: splitterAfterLoad, train: loadedTrain, loaded, totalLoaded } =
-    loadBufferToTrain(splitterAfterBuffer, train);
-
   const combinedOverflow = createEmptyCandyCount();
   for (const type of Object.keys(bufferOverflow) as CandyType[]) {
     combinedOverflow[type] += bufferOverflow[type];
@@ -386,13 +399,13 @@ export function processCandiesThroughSplitter(
 
   return {
     result: {
-      splitter: splitterAfterLoad,
-      candyLoadedToTrain: loaded,
+      splitter: splitterAfterBuffer,
+      candyLoadedToTrain: createEmptyCandyCount(),
       overflow: combinedOverflow,
       crushed,
-      totalLoaded,
+      totalLoaded: 0,
     },
-    train: loadedTrain,
+    train,
   };
 }
 

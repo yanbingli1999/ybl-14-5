@@ -91,39 +91,53 @@ export default function SplitterPanel() {
         ))}
       </div>
 
-      {(jammedCount > 0 || crushedEntries.length > 0) && (
+      {jammedCount > 0 && (
         <div className="mt-4 p-3 bg-gradient-to-r from-red-50 to-orange-50 rounded-xl border border-red-100">
           <div className="flex items-center gap-2 mb-2">
             <AlertOctagon className="w-4 h-4 text-red-500" />
-            <h4 className="text-sm font-bold text-red-700">警告信息</h4>
-            {jammedCount > 0 && (
-              <button
-                onClick={() => clearBeltJam()}
-                className="ml-auto text-xs px-2.5 py-1 rounded-lg bg-red-500 text-white hover:bg-red-600 font-medium transition-colors"
-              >
-                清除全部堵塞
-              </button>
-            )}
+            <h4 className="text-sm font-bold text-red-700">传送带堵塞</h4>
+            <button
+              onClick={() => clearBeltJam()}
+              className="ml-auto text-xs px-2.5 py-1 rounded-lg bg-red-500 text-white hover:bg-red-600 font-medium transition-colors"
+            >
+              清除全部堵塞
+            </button>
           </div>
           <div className="space-y-1.5">
-            {jammedCount > 0 && (
-              <p className="text-xs text-red-600">
-                ⚠️ 当前有 <b>{jammedCount}</b> 条传送带堵塞！堵塞期间消除糖果会有 {Math.round(SPLITTER_CONFIG.CRUSH_ON_JAM_RATE * 100)}% 被压坏，得分降低 {Math.round(SPLITTER_CONFIG.JAM_PENALTY_RATE * 100)}%
+            {splitter.belts.filter(b => b.isJammed).map(belt => (
+              <p key={belt.config.id} className="text-xs text-red-600">
+                ⚠️ <b>{belt.config.name}</b>：{belt.jammedReason}
               </p>
+            ))}
+            <p className="text-xs text-red-500 mt-1">
+              堵塞期间消除糖果会有 {Math.round(SPLITTER_CONFIG.CRUSH_ON_JAM_RATE * 100)}% 被压坏，得分降低 {Math.round(SPLITTER_CONFIG.JAM_PENALTY_RATE * 100)}%
+            </p>
+          </div>
+        </div>
+      )}
+
+      {crushedEntries.length > 0 && (
+        <div className="mt-4 p-3 bg-gradient-to-r from-orange-50 to-yellow-50 rounded-xl border border-orange-100">
+          <div className="flex items-center gap-2 mb-2">
+            <PackageX className="w-4 h-4 text-orange-500" />
+            <h4 className="text-sm font-bold text-orange-700">压坏记录</h4>
+            {splitter.scorePenaltyRate > 0 && (
+              <span className="ml-2 flex items-center gap-1 bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-lg text-xs font-semibold">
+                <TrendingDown className="w-3 h-3" />
+                得分 -{Math.round(splitter.scorePenaltyRate * 100)}%
+              </span>
             )}
-            {crushedEntries.length > 0 && (
-              <div className="flex items-center flex-wrap gap-2">
-                <span className="text-xs text-orange-700">💥 已压坏糖果：</span>
-                {crushedEntries.map(type => (
-                  <span
-                    key={type}
-                    className="flex items-center gap-0.5 bg-white/70 px-1.5 py-0.5 rounded-full text-xs text-orange-700"
-                  >
-                    {CANDY_CONFIG[type].emoji} ×{splitter.crushedCandies[type]}
-                  </span>
-                ))}
-              </div>
-            )}
+          </div>
+          <div className="flex items-center flex-wrap gap-2">
+            <span className="text-xs text-orange-700">💥 已压坏糖果：</span>
+            {crushedEntries.map(type => (
+              <span
+                key={type}
+                className="flex items-center gap-0.5 bg-white/70 px-1.5 py-0.5 rounded-full text-xs text-orange-700"
+              >
+                {CANDY_CONFIG[type].emoji} ×{splitter.crushedCandies[type]}
+              </span>
+            ))}
           </div>
         </div>
       )}
